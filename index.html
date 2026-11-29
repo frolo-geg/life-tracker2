@@ -19,8 +19,9 @@ body{font-family:-apple-system,sans-serif;background:#0a0a0a;color:#e0e0e0;paddi
 .goal-item{display:grid;grid-template-columns:1fr auto 40px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #1e1e1e}
 .goal-name{font-size:14px;color:#ddd;overflow:hidden;text-overflow:ellipsis}
 .btn-group{display:flex;gap:4px}
-.btn-sm{background:#1e1e1e;border:none;color:#888;width:26px;height:26px;border-radius:4px;cursor:pointer;font-size:12px}
+.btn-sm{background:#1e1e1e;border:none;color:#888;width:26px;height:26px;border-radius:4px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center}
 .btn-sm:hover{color:#fff;background:#2a2a2a}
+.priority-btn{font-weight:bold;font-size:13px;border:1px solid transparent!important}
 .today-dot{width:28px;height:28px;border-radius:50%;border:2px solid #333;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;color:transparent}
 .today-dot.done{background:#2a5aaa;border-color:#2a5aaa;color:#fff}
 .add-btn{width:100%;padding:10px;margin-top:12px;background:#1e1e1e;color:#2a5aaa;border:1px solid #2a5aaa;border-radius:6px;cursor:pointer;font-size:13px}
@@ -127,6 +128,13 @@ td.cell.inactive{background:#0d0d0d;cursor:default}
 <label>Начало</label><input type="date" id="goalStart">
 <label>Конец (необязательно)</label><input type="date" id="goalEnd">
 <label>Цель в месяц</label><input type="number" id="goalTarget" value="30">
+<label>Приоритет (0-3)</label>
+<select id="goalPriority">
+    <option value="0">0 - Обычный</option>
+    <option value="1">1 - Повышенный</option>
+    <option value="2">2 - Высокий</option>
+    <option value="3">3 - Критический</option>
+</select>
 <div class="modal-btns">
 <button class="btn-cancel" onclick="closeModal('goalModal')">Отмена</button>
 <button class="btn-ok" onclick="saveGoal()">OK</button>
@@ -183,6 +191,11 @@ let data=null;
 let charts={};
 let wavePeriod='month';
 
+// Вспомогательная функция для сортировки целей по приоритету (по убыванию)
+function getSortedGoals() {
+    return [...data.goals].sort((a, b) => (b.priority || 0) - (a.priority || 0));
+}
+
 function loadData(){
 const keys=['lifeTrackerV9','lifeTracker','trackerData'];
 let saved=null;
@@ -191,11 +204,17 @@ if(saved){
 try{
 const parsed=JSON.parse(saved);
 if(!parsed.goals && parsed.habits){
-parsed.goals=parsed.habits.map(h=>({id:h.id,name:(h.name||'').replace(EMOJI,'').trim(),startDate:'2026-10-01',endDate:null,status:'active',target:30}));
+parsed.goals=parsed.habits.map(h=>({id:h.id,name:(h.name||'').replace(EMOJI,'').trim(),startDate:'2026-10-01',endDate:null,status:'active',target:30, priority: 0}));
 }
 if(!parsed.goalLogs && parsed.habitLogs) parsed.goalLogs={...parsed.habitLogs};
 if(!parsed.timeLogs) parsed.timeLogs={};
-if(parsed.goals) parsed.goals=parsed.goals.map(g=>({...g,name:(g.name||'').replace(EMOJI,'').trim(),startDate:g.startDate||'2026-10-01',status:g.status||'active'}));
+if(parsed.goals) parsed.goals=parsed.goals.map(g=>({
+    ...g,
+    name:(g.name||'').replace(EMOJI,'').trim(),
+    startDate:g.startDate||'2026-10-01',
+    status:g.status||'active',
+    priority: g.priority !== undefined ? g.priority : 0 // Добавляем приоритет со значением по умолчанию 0
+}));
 return parsed;
 }catch(e){console.error(e)}
 }
@@ -229,13 +248,41 @@ else{btn.classList.remove('active')}
 renderCharts();
 }
 
+// Новая функция: циклическое изменение приоритета по клику (0 -> 1 -> 2 -> 3 -> 0)
+function cyclePriority(id) {
+    const g = data.goals.find(x => x.id === id);
+    if (g) {
+        g.priority = ((g.priority || 0) + 1) % 4;
+        saveData();
+        updateAll();
+    }
+}
+
 function renderGoals(){
 const today=new Date();
 let html='';
-data.goals.forEach(goal=>{
+const sortedGoals = getSortedGoals(); // Используем отсортированный массив
+
+sortedGoals.forEach(goal=>{
 const key=goal.id+'-'+today.getFullYear()+'-'+today.getMonth()+'-'+today.getDate();
 const isDone=data.goalLogs[key];
-html+='<div class="goal-item"><div class="goal-name" title="'+goal.name+'">'+goal.name+'</div><div class="btn-group"><button class="btn-sm" onclick="editGoal('+goal.id+')">✏️</button><button class="btn-sm" onclick="openTimeModal('+goal.id+')">⏱️</button><button class="btn-sm" onclick="requestComplete('+goal.id+')">✓</button><button class="btn-sm" onclick="requestDelete('+goal.id+')">🗑</button></div><div class="today-dot '+(isDone?'done':'')+'" onclick="toggleToday('+goal.id+')"></div></div>';
+const priority = goal.priority || 0;
+
+// Цвета для разных уровней приоритета
+const pColors = ['#666', '#2a5aaa', '#fbbf24', '#e94560'];
+const pColor = pColors[priority];
+
+html+='<div class="goal-item">'+
+    '<div class="goal-name" title="'+goal.name+'">'+goal.name+'</div>'+
+    '<div class="btn-group">'+
+        '<button class="btn-sm priority-btn" style="color:'+pColor+'; border-color:'+pColor+'" onclick="cyclePriority('+goal.id+')" title="Приоритет (клик для повышения)">'+priority+'</button>'+
+        '<button class="btn-sm" onclick="editGoal('+goal.id+')">✏️</button>'+
+        '<button class="btn-sm" onclick="openTimeModal('+goal.id+')">⏱️</button>'+
+        '<button class="btn-sm" onclick="requestComplete('+goal.id+')">✓</button>'+
+        '<button class="btn-sm" onclick="requestDelete('+goal.id+')">🗑</button>'+
+    '</div>'+
+    '<div class="today-dot '+(isDone?'done':'')+'" onclick="toggleToday('+goal.id+')"></div>'+
+'</div>';
 });
 if(data.goals.length===0)html='<div style="color:#666;font-size:12px;padding:15px;text-align:center">Нет целей</div>';
 document.getElementById('goalsList').innerHTML=html;
@@ -253,9 +300,19 @@ document.getElementById('goalId').value=goalId||'';
 document.getElementById('goalModalTitle').textContent=goalId?'Редактировать':'Новая цель';
 if(goalId){
 const g=data.goals.find(x=>x.id===goalId);
-if(g){document.getElementById('goalName').value=g.name;document.getElementById('goalStart').value=g.startDate;document.getElementById('goalEnd').value=g.endDate||'';document.getElementById('goalTarget').value=g.target}
+if(g){
+    document.getElementById('goalName').value=g.name;
+    document.getElementById('goalStart').value=g.startDate;
+    document.getElementById('goalEnd').value=g.endDate||'';
+    document.getElementById('goalTarget').value=g.target;
+    document.getElementById('goalPriority').value=g.priority || 0;
+}
 }else{
-document.getElementById('goalName').value='';document.getElementById('goalStart').value=new Date().toISOString().split('T')[0];document.getElementById('goalEnd').value='';document.getElementById('goalTarget').value='30';
+document.getElementById('goalName').value='';
+document.getElementById('goalStart').value=new Date().toISOString().split('T')[0];
+document.getElementById('goalEnd').value='';
+document.getElementById('goalTarget').value='30';
+document.getElementById('goalPriority').value='0';
 }
 openModal('goalModal');
 }
@@ -268,9 +325,14 @@ const name=document.getElementById('goalName').value.trim();
 const start=document.getElementById('goalStart').value;
 const end=document.getElementById('goalEnd').value||null;
 const target=parseInt(document.getElementById('goalTarget').value)||30;
+const priority=parseInt(document.getElementById('goalPriority').value)||0;
 if(!name||!start){alert('Заполни название и дату!');return}
-if(id){const g=data.goals.find(x=>x.id==id);g.name=name;g.startDate=start;g.endDate=end;g.target=target}
-else{data.goals.push({id:Date.now(),name:name,startDate:start,endDate:end,status:'active',target:target})}
+if(id){
+    const g=data.goals.find(x=>x.id==id);
+    g.name=name;g.startDate=start;g.endDate=end;g.target=target;g.priority=priority;
+}else{
+    data.goals.push({id:Date.now(),name:name,startDate:start,endDate:end,status:'active',target:target,priority:priority});
+}
 saveData();closeModal('goalModal');updateAll();
 }
 
@@ -330,7 +392,9 @@ const th1=document.createElement('th');th1.textContent=dayName;th1.className=isW
 const th2=document.createElement('th');th2.textContent=d;tr2.appendChild(th2);
 }
 thead.appendChild(tr1);thead.appendChild(tr2);
-data.goals.forEach(goal=>{
+
+const sortedGoals = getSortedGoals(); // Используем отсортированный массив и для таблицы
+sortedGoals.forEach(goal=>{
 const tr=document.createElement('tr');
 const tdName=document.createElement('td');tdName.className='habit-name';tdName.textContent=goal.status==='completed'?'✓ '+goal.name:goal.name;tr.appendChild(tdName);
 for(let d=1;d<=days;d++){
@@ -356,20 +420,21 @@ tbody.appendChild(tr);
 function renderCharts(){
 const year=currentDate.getFullYear();
 const month=currentDate.getMonth();
+const sortedGoals = getSortedGoals(); // Для корректного отображения в графиках
 
 if(wavePeriod==='month'){
 const daysInMonth=new Date(year,month+1,0).getDate();
 const dailyActivity=[],labels=[];
 for(let d=1;d<=daysInMonth;d++){
 let count=0;
-data.goals.forEach(g=>{if(data.goalLogs[g.id+'-'+year+'-'+month+'-'+d])count++});
+sortedGoals.forEach(g=>{if(data.goalLogs[g.id+'-'+year+'-'+month+'-'+d])count++});
 dailyActivity.push(count);labels.push(d);
 }
 if(charts.wave)charts.wave.destroy();
 charts.wave=new Chart(document.getElementById('waveChart'),{
 type:'line',
 data:{labels:labels,datasets:[{label:'Активность',data:dailyActivity,borderColor:'#2a5aaa',backgroundColor:'rgba(42,90,170,0.2)',borderWidth:3,fill:true,tension:0.4,pointRadius:3,pointBackgroundColor:'#2a5aaa',pointHoverRadius:6}]},
-options:{responsive:true,maintainAspectRatio:false,layout:{padding:{bottom:50,left:10,right:10,top:10}},scales:{y:{beginAtZero:true,min:0,max:Math.max(data.goals.length,1),ticks:{color:'#666',stepSize:1,font:{size:12}},grid:{color:'#1e1e1e'}},x:{ticks:{color:'#666',maxTicksLimit:15,font:{size:12},padding:15},grid:{display:false}}},plugins:{legend:{display:false},tooltip:{backgroundColor:'#1a1a1a',titleColor:'#fff',bodyColor:'#2a5aaa',borderColor:'#2a2a2a',borderWidth:1}}}
+options:{responsive:true,maintainAspectRatio:false,layout:{padding:{bottom:50,left:10,right:10,top:10}},scales:{y:{beginAtZero:true,min:0,max:Math.max(sortedGoals.length,1),ticks:{color:'#666',stepSize:1,font:{size:12}},grid:{color:'#1e1e1e'}},x:{ticks:{color:'#666',maxTicksLimit:15,font:{size:12},padding:15},grid:{display:false}}},plugins:{legend:{display:false},tooltip:{backgroundColor:'#1a1a1a',titleColor:'#fff',bodyColor:'#2a5aaa',borderColor:'#2a2a2a',borderWidth:1}}}
 });
 }else if(wavePeriod==='year'){
 const monthlyActivity=[],labels=[],bgColors=[];
@@ -378,7 +443,7 @@ const currentMonth=currentDate.getMonth();
 for(let m=0;m<12;m++){
 let count=0;
 const daysInM=new Date(year,m+1,0).getDate();
-for(let d=1;d<=daysInM;d++){data.goals.forEach(h=>{if(data.goalLogs[h.id+'-'+year+'-'+m+'-'+d])count++})}
+for(let d=1;d<=daysInM;d++){sortedGoals.forEach(h=>{if(data.goalLogs[h.id+'-'+year+'-'+m+'-'+d])count++})}
 monthlyActivity.push(count);labels.push(shortMonths[m]);
 if(m===currentMonth)bgColors.push('#2a5aaa');
 else if(m<currentMonth)bgColors.push('#1a3a6e');
@@ -394,7 +459,7 @@ options:{responsive:true,maintainAspectRatio:false,layout:{padding:{bottom:50,le
 
 let total=0,done=0;
 const days=new Date(year,month+1,0).getDate();
-data.goals.forEach(g=>{
+sortedGoals.forEach(g=>{
 if(g.status!=='active')return;
 let cnt=0;
 for(let d=1;d<=days;d++){if(data.goalLogs[g.id+'-'+year+'-'+month+'-'+d])cnt++}
