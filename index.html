@@ -191,324 +191,349 @@ let data=null;
 let charts={};
 let wavePeriod='month';
 
-// Вспомогательная функция для сортировки целей по приоритету (по убыванию)
-function getSortedGoals() {
-    return [...data.goals].sort((a, b) => (b.priority || 0) - (a.priority || 0));
+function getSortedGoals(){
+    return [...data.goals].sort((a,b)=>(b.priority||0)-(a.priority||0));
 }
 
 function loadData(){
-const keys=['lifeTrackerV9','lifeTracker','trackerData'];
-let saved=null;
-for(let key of keys){const s=localStorage.getItem(key);if(s){saved=s;break}}
-if(saved){
-try{
-const parsed=JSON.parse(saved);
-if(!parsed.goals && parsed.habits){
-parsed.goals=parsed.habits.map(h=>({id:h.id,name:(h.name||'').replace(EMOJI,'').trim(),startDate:'2026-10-01',endDate:null,status:'active',target:30, priority: 0}));
-}
-if(!parsed.goalLogs && parsed.habitLogs) parsed.goalLogs={...parsed.habitLogs};
-if(!parsed.timeLogs) parsed.timeLogs={};
-if(parsed.goals) parsed.goals=parsed.goals.map(g=>({
-    ...g,
-    name:(g.name||'').replace(EMOJI,'').trim(),
-    startDate:g.startDate||'2026-10-01',
-    status:g.status||'active',
-    priority: g.priority !== undefined ? g.priority : 0 // Добавляем приоритет со значением по умолчанию 0
-}));
-return parsed;
-}catch(e){console.error(e)}
-}
-return{goals:[],goalLogs:{},timeLogs:{}};
+    const keys=['lifeTrackerV9','lifeTracker','trackerData'];
+    let saved=null;
+    for(let key of keys){const s=localStorage.getItem(key);if(s){saved=s;break}}
+    if(saved){
+        try{
+            const parsed=JSON.parse(saved);
+            if(!parsed.goals&&parsed.habits){
+                parsed.goals=parsed.habits.map(h=>({id:h.id,name:(h.name||'').replace(EMOJI,'').trim(),startDate:'2026-10-01',endDate:null,status:'active',target:30,priority:0}));
+            }
+            if(!parsed.goalLogs&&parsed.habitLogs) parsed.goalLogs={...parsed.habitLogs};
+            if(!parsed.timeLogs) parsed.timeLogs={};
+            if(parsed.goals) parsed.goals=parsed.goals.map(g=>({
+                ...g,
+                name:(g.name||'').replace(EMOJI,'').trim(),
+                startDate:g.startDate||'2026-10-01',
+                status:g.status||'active',
+                priority:g.priority!==undefined?g.priority:0
+            }));
+            return parsed;
+        }catch(e){console.error(e)}
+    }
+    return{goals:[],goalLogs:{},timeLogs:{}};
 }
 
 function saveData(){localStorage.setItem('lifeTrackerV9',JSON.stringify(data))}
 
 function init(){
-if(!data) data=loadData();
-const savedMonth=localStorage.getItem('currentMonth');
-if(savedMonth){const p=savedMonth.split('-');currentDate=new Date(parseInt(p[0]),parseInt(p[1])-1)}
-updateAll();
+    if(!data) data=loadData();
+    const savedMonth=localStorage.getItem('currentMonth');
+    if(savedMonth){const p=savedMonth.split('-');currentDate=new Date(parseInt(p[0]),parseInt(p[1])-1)}
+    updateAll();
 }
 
 function changeMonth(delta){
-currentDate.setMonth(currentDate.getMonth()+delta);
-localStorage.setItem('currentMonth',currentDate.getFullYear()+'-'+(currentDate.getMonth()+1));
-updateAll();
+    currentDate.setMonth(currentDate.getMonth()+delta);
+    localStorage.setItem('currentMonth',currentDate.getFullYear()+'-'+(currentDate.getMonth()+1));
+    updateAll();
 }
 
 function openModal(id){document.getElementById(id).classList.add('active')}
 function closeModal(id){document.getElementById(id).classList.remove('active')}
 
 function setWavePeriod(period){
-wavePeriod=period;
-document.querySelectorAll('.period-btn').forEach((btn,i)=>{
-if((period==='month'&&i===0)||(period==='year'&&i===1)){btn.classList.add('active')}
-else{btn.classList.remove('active')}
-});
-renderCharts();
+    wavePeriod=period;
+    document.querySelectorAll('.period-btn').forEach((btn,i)=>{
+        if((period==='month'&&i===0)||(period==='year'&&i===1)){btn.classList.add('active')}
+        else{btn.classList.remove('active')}
+    });
+    renderCharts();
 }
 
-// Новая функция: циклическое изменение приоритета по клику (0 -> 1 -> 2 -> 3 -> 0)
-function cyclePriority(id) {
-    const g = data.goals.find(x => x.id === id);
-    if (g) {
-        g.priority = ((g.priority || 0) + 1) % 4;
-        saveData();
-        updateAll();
-    }
+function cyclePriority(id){
+    const g=data.goals.find(x=>x.id===id);
+    if(g){g.priority=((g.priority||0)+1)%4;saveData();updateAll()}
 }
 
 function renderGoals(){
-const today=new Date();
-let html='';
-const sortedGoals = getSortedGoals(); // Используем отсортированный массив
-
-sortedGoals.forEach(goal=>{
-const key=goal.id+'-'+today.getFullYear()+'-'+today.getMonth()+'-'+today.getDate();
-const isDone=data.goalLogs[key];
-const priority = goal.priority || 0;
-
-// Цвета для разных уровней приоритета
-const pColors = ['#666', '#2a5aaa', '#fbbf24', '#e94560'];
-const pColor = pColors[priority];
-
-html+='<div class="goal-item">'+
-    '<div class="goal-name" title="'+goal.name+'">'+goal.name+'</div>'+
-    '<div class="btn-group">'+
-        '<button class="btn-sm priority-btn" style="color:'+pColor+'; border-color:'+pColor+'" onclick="cyclePriority('+goal.id+')" title="Приоритет (клик для повышения)">'+priority+'</button>'+
-        '<button class="btn-sm" onclick="editGoal('+goal.id+')">✏️</button>'+
-        '<button class="btn-sm" onclick="openTimeModal('+goal.id+')">⏱️</button>'+
-        '<button class="btn-sm" onclick="requestComplete('+goal.id+')">✓</button>'+
-        '<button class="btn-sm" onclick="requestDelete('+goal.id+')">🗑</button>'+
-    '</div>'+
-    '<div class="today-dot '+(isDone?'done':'')+'" onclick="toggleToday('+goal.id+')"></div>'+
-'</div>';
-});
-if(data.goals.length===0)html='<div style="color:#666;font-size:12px;padding:15px;text-align:center">Нет целей</div>';
-document.getElementById('goalsList').innerHTML=html;
+    const today=new Date();
+    let html='';
+    const sortedGoals=getSortedGoals();
+    sortedGoals.forEach(goal=>{
+        const key=goal.id+'-'+today.getFullYear()+'-'+today.getMonth()+'-'+today.getDate();
+        const isDone=data.goalLogs[key];
+        const priority=goal.priority||0;
+        const pColors=['#666','#2a5aaa','#fbbf24','#e94560'];
+        const pColor=pColors[priority];
+        html+='<div class="goal-item">'+
+            '<div class="goal-name" title="'+goal.name+'">'+goal.name+'</div>'+
+            '<div class="btn-group">'+
+                '<button class="btn-sm priority-btn" style="color:'+pColor+'; border-color:'+pColor+'" onclick="cyclePriority('+goal.id+')" title="Приоритет (клик для повышения)">'+priority+'</button>'+
+                '<button class="btn-sm" onclick="editGoal('+goal.id+')">✏️</button>'+
+                '<button class="btn-sm" onclick="openTimeModal('+goal.id+')">⏱️</button>'+
+                '<button class="btn-sm" onclick="requestComplete('+goal.id+')">✓</button>'+
+                '<button class="btn-sm" onclick="requestDelete('+goal.id+')">🗑</button>'+
+            '</div>'+
+            '<div class="today-dot '+(isDone?'done':'')+'" onclick="toggleToday('+goal.id+')"></div>'+
+        '</div>';
+    });
+    if(data.goals.length===0)html='<div style="color:#666;font-size:12px;padding:15px;text-align:center">Нет целей</div>';
+    document.getElementById('goalsList').innerHTML=html;
 }
 
 function toggleToday(id){
-const t=new Date();
-const key=id+'-'+t.getFullYear()+'-'+t.getMonth()+'-'+t.getDate();
-data.goalLogs[key]=!data.goalLogs[key];
-saveData();updateAll();
+    const t=new Date();
+    const key=id+'-'+t.getFullYear()+'-'+t.getMonth()+'-'+t.getDate();
+    data.goalLogs[key]=!data.goalLogs[key];
+    saveData();updateAll();
 }
 
 function openGoalModal(goalId){
-document.getElementById('goalId').value=goalId||'';
-document.getElementById('goalModalTitle').textContent=goalId?'Редактировать':'Новая цель';
-if(goalId){
-const g=data.goals.find(x=>x.id===goalId);
-if(g){
-    document.getElementById('goalName').value=g.name;
-    document.getElementById('goalStart').value=g.startDate;
-    document.getElementById('goalEnd').value=g.endDate||'';
-    document.getElementById('goalTarget').value=g.target;
-    document.getElementById('goalPriority').value=g.priority || 0;
-}
-}else{
-document.getElementById('goalName').value='';
-document.getElementById('goalStart').value=new Date().toISOString().split('T')[0];
-document.getElementById('goalEnd').value='';
-document.getElementById('goalTarget').value='30';
-document.getElementById('goalPriority').value='0';
-}
-openModal('goalModal');
+    document.getElementById('goalId').value=goalId||'';
+    document.getElementById('goalModalTitle').textContent=goalId?'Редактировать':'Новая цель';
+    if(goalId){
+        const g=data.goals.find(x=>x.id===goalId);
+        if(g){
+            document.getElementById('goalName').value=g.name;
+            document.getElementById('goalStart').value=g.startDate;
+            document.getElementById('goalEnd').value=g.endDate||'';
+            document.getElementById('goalTarget').value=g.target;
+            document.getElementById('goalPriority').value=g.priority||0;
+        }
+    }else{
+        document.getElementById('goalName').value='';
+        document.getElementById('goalStart').value=new Date().toISOString().split('T')[0];
+        document.getElementById('goalEnd').value='';
+        document.getElementById('goalTarget').value='30';
+        document.getElementById('goalPriority').value='0';
+    }
+    openModal('goalModal');
 }
 
 function editGoal(id){openGoalModal(id)}
 
 function saveGoal(){
-const id=document.getElementById('goalId').value;
-const name=document.getElementById('goalName').value.trim();
-const start=document.getElementById('goalStart').value;
-const end=document.getElementById('goalEnd').value||null;
-const target=parseInt(document.getElementById('goalTarget').value)||30;
-const priority=parseInt(document.getElementById('goalPriority').value)||0;
-if(!name||!start){alert('Заполни название и дату!');return}
-if(id){
-    const g=data.goals.find(x=>x.id==id);
-    g.name=name;g.startDate=start;g.endDate=end;g.target=target;g.priority=priority;
-}else{
-    data.goals.push({id:Date.now(),name:name,startDate:start,endDate:end,status:'active',target:target,priority:priority});
-}
-saveData();closeModal('goalModal');updateAll();
+    const id=document.getElementById('goalId').value;
+    const name=document.getElementById('goalName').value.trim();
+    const start=document.getElementById('goalStart').value;
+    const end=document.getElementById('goalEnd').value||null;
+    const target=parseInt(document.getElementById('goalTarget').value)||30;
+    const priority=parseInt(document.getElementById('goalPriority').value)||0;
+    if(!name||!start){alert('Заполни название и дату!');return}
+    if(id){
+        const g=data.goals.find(x=>x.id==id);
+        g.name=name;g.startDate=start;g.endDate=end;g.target=target;g.priority=priority;
+    }else{
+        data.goals.push({id:Date.now(),name:name,startDate:start,endDate:end,status:'active',target:target,priority:priority});
+    }
+    saveData();closeModal('goalModal');updateAll();
 }
 
 function openTimeModal(goalId){
-const sel=document.getElementById('timeGoal');
-sel.innerHTML=data.goals.filter(g=>g.status==='active').map(g=>'<option value="'+g.id+'" '+(g.id===goalId?'selected':'')+'>'+g.name+'</option>').join('');
-document.getElementById('timeH').value='';document.getElementById('timeM').value='';document.getElementById('timeDate').value=new Date().toISOString().split('T')[0];
-openModal('timeModal');
+    const sel=document.getElementById('timeGoal');
+    sel.innerHTML=data.goals.filter(g=>g.status==='active').map(g=>'<option value="'+g.id+'" '+(g.id===goalId?'selected':'')+'>'+g.name+'</option>').join('');
+    document.getElementById('timeH').value='';document.getElementById('timeM').value='';document.getElementById('timeDate').value=new Date().toISOString().split('T')[0];
+    openModal('timeModal');
 }
 
 function saveTime(){
-const gid=parseInt(document.getElementById('timeGoal').value);
-const h=parseInt(document.getElementById('timeH').value)||0;
-const m=parseInt(document.getElementById('timeM').value)||0;
-const date=document.getElementById('timeDate').value;
-if(!gid||!date||(h===0&&m===0))return;
-const mins=h*60+m;
-const key=gid+'-'+date;
-data.timeLogs[key]=(data.timeLogs[key]||0)+mins;
-saveData();closeModal('timeModal');updateAll();
+    const gid=parseInt(document.getElementById('timeGoal').value);
+    const h=parseInt(document.getElementById('timeH').value)||0;
+    const m=parseInt(document.getElementById('timeM').value)||0;
+    const date=document.getElementById('timeDate').value;
+    if(!gid||!date||(h===0&&m===0))return;
+    const mins=h*60+m;
+    const key=gid+'-'+date;
+    data.timeLogs[key]=(data.timeLogs[key]||0)+mins;
+    saveData();closeModal('timeModal');updateAll();
 }
 
 function requestComplete(id){document.getElementById('completeId').value=id;openModal('completeModal')}
+
+// При завершении endDate = сегодня (если не задан или в будущем)
 function confirmComplete(){
-const id=parseInt(document.getElementById('completeId').value);
-const g=data.goals.find(x=>x.id===id);
-if(g){g.status='completed';if(!g.endDate)g.endDate=new Date().toISOString().split('T')[0];saveData();updateAll()}
-closeModal('completeModal');
+    const id=parseInt(document.getElementById('completeId').value);
+    const g=data.goals.find(x=>x.id===id);
+    if(g){
+        g.status='completed';
+        const today=new Date().toISOString().split('T')[0];
+        if(!g.endDate||g.endDate>today){g.endDate=today}
+        saveData();updateAll();
+    }
+    closeModal('completeModal');
 }
 
 function requestDelete(id){document.getElementById('deleteId').value=id;openModal('deleteModal')}
 function confirmDelete(){
-const id=parseInt(document.getElementById('deleteId').value);
-data.goals=data.goals.filter(x=>x.id!==id);
-for(let k in data.goalLogs)if(k.startsWith(id+'-'))delete data.goalLogs[k];
-for(let k in data.timeLogs)if(k.startsWith(id+'-'))delete data.timeLogs[k];
-saveData();updateAll();closeModal('deleteModal');
+    const id=parseInt(document.getElementById('deleteId').value);
+    data.goals=data.goals.filter(x=>x.id!==id);
+    for(let k in data.goalLogs)if(k.startsWith(id+'-'))delete data.goalLogs[k];
+    for(let k in data.timeLogs)if(k.startsWith(id+'-'))delete data.timeLogs[k];
+    saveData();updateAll();closeModal('deleteModal');
 }
 
 function renderTable(){
-const year=currentDate.getFullYear();
-const month=currentDate.getMonth();
-const days=new Date(year,month+1,0).getDate();
-document.getElementById('monthTitle').textContent=MONTHS[month]+' '+year;
-const thead=document.getElementById('tableHead');
-const tbody=document.getElementById('tableBody');
-thead.innerHTML='';tbody.innerHTML='';
-let tr1=document.createElement('tr');
-let tr2=document.createElement('tr');
-tr1.innerHTML='<th style="position:sticky;left:0;background:#141414"></th>';
-tr2.innerHTML='<th style="position:sticky;left:0;background:#141414"></th>';
-for(let d=1;d<=days;d++){
-const dt=new Date(year,month,d);
-const dayName=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][dt.getDay()];
-const isWeekend=dt.getDay()===0||dt.getDay()===6;
-const th1=document.createElement('th');th1.textContent=dayName;th1.className=isWeekend?'weekend':'weekday';tr1.appendChild(th1);
-const th2=document.createElement('th');th2.textContent=d;tr2.appendChild(th2);
-}
-thead.appendChild(tr1);thead.appendChild(tr2);
+    const year=currentDate.getFullYear();
+    const month=currentDate.getMonth();
+    const days=new Date(year,month+1,0).getDate();
+    document.getElementById('monthTitle').textContent=MONTHS[month]+' '+year;
+    const thead=document.getElementById('tableHead');
+    const tbody=document.getElementById('tableBody');
+    thead.innerHTML='';tbody.innerHTML='';
+    let tr1=document.createElement('tr');
+    let tr2=document.createElement('tr');
+    tr1.innerHTML='<th style="position:sticky;left:0;background:#141414"></th>';
+    tr2.innerHTML='<th style="position:sticky;left:0;background:#141414"></th>';
+    for(let d=1;d<=days;d++){
+        const dt=new Date(year,month,d);
+        const dayName=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][dt.getDay()];
+        const isWeekend=dt.getDay()===0||dt.getDay()===6;
+        const th1=document.createElement('th');th1.textContent=dayName;th1.className=isWeekend?'weekend':'weekday';tr1.appendChild(th1);
+        const th2=document.createElement('th');th2.textContent=d;tr2.appendChild(th2);
+    }
+    thead.appendChild(tr1);thead.appendChild(tr2);
 
-const sortedGoals = getSortedGoals(); // Используем отсортированный массив и для таблицы
-sortedGoals.forEach(goal=>{
-const tr=document.createElement('tr');
-const tdName=document.createElement('td');tdName.className='habit-name';tdName.textContent=goal.status==='completed'?'✓ '+goal.name:goal.name;tr.appendChild(tdName);
-for(let d=1;d<=days;d++){
-const td=document.createElement('td');
-const dateStr=year+'-'+String(month+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
-const isActive=dateStr>=goal.startDate&&(!goal.endDate||dateStr<=goal.endDate);
-if(isActive){
-if(goal.status==='completed'){td.className='cell completed';td.innerHTML='<div></div>'}
-else{
-td.className='cell';
-const key=goal.id+'-'+year+'-'+month+'-'+d;
-const done=data.goalLogs[key];
-if(done){td.className+=' done';td.textContent='●'}else{td.textContent='○'}
-td.onclick=()=>{data.goalLogs[key]=!data.goalLogs[key];saveData();updateAll()};
-}
-}else{td.className='cell inactive'}
-tr.appendChild(td);
-}
-tbody.appendChild(tr);
-});
+    const sortedGoals=getSortedGoals();
+    const firstDay=year+'-'+String(month+1).padStart(2,'0')+'-01';
+    const lastDay=year+'-'+String(month+1).padStart(2,'0')+'-'+String(days).padStart(2,'0');
+
+    sortedGoals.forEach(goal=>{
+        // ГЛАВНОЕ ИЗМЕНЕНИЕ: пропускаем строку, если месяц вне периода задачи
+        if(goal.startDate>lastDay) return;
+        if(goal.endDate&&goal.endDate<firstDay) return;
+
+        const tr=document.createElement('tr');
+        const tdName=document.createElement('td');
+        tdName.className='habit-name';
+        tdName.textContent=goal.status==='completed'?'✓ '+goal.name:goal.name;
+        tr.appendChild(tdName);
+        for(let d=1;d<=days;d++){
+            const td=document.createElement('td');
+            const dateStr=year+'-'+String(month+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+            const isActive=dateStr>=goal.startDate&&(!goal.endDate||dateStr<=goal.endDate);
+            if(isActive){
+                if(goal.status==='completed'){
+                    td.className='cell completed';
+                    td.innerHTML='<div></div>';
+                }else{
+                    td.className='cell';
+                    const key=goal.id+'-'+year+'-'+month+'-'+d;
+                    const done=data.goalLogs[key];
+                    if(done){td.className+=' done';td.textContent='●'}else{td.textContent='○'}
+                    td.onclick=()=>{data.goalLogs[key]=!data.goalLogs[key];saveData();updateAll()};
+                }
+            }else{
+                td.className='cell inactive';
+            }
+            tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+    });
 }
 
 function renderCharts(){
-const year=currentDate.getFullYear();
-const month=currentDate.getMonth();
-const sortedGoals = getSortedGoals(); // Для корректного отображения в графиках
+    const year=currentDate.getFullYear();
+    const month=currentDate.getMonth();
+    const sortedGoals=getSortedGoals();
 
-if(wavePeriod==='month'){
-const daysInMonth=new Date(year,month+1,0).getDate();
-const dailyActivity=[],labels=[];
-for(let d=1;d<=daysInMonth;d++){
-let count=0;
-sortedGoals.forEach(g=>{if(data.goalLogs[g.id+'-'+year+'-'+month+'-'+d])count++});
-dailyActivity.push(count);labels.push(d);
-}
-if(charts.wave)charts.wave.destroy();
-charts.wave=new Chart(document.getElementById('waveChart'),{
-type:'line',
-data:{labels:labels,datasets:[{label:'Активность',data:dailyActivity,borderColor:'#2a5aaa',backgroundColor:'rgba(42,90,170,0.2)',borderWidth:3,fill:true,tension:0.4,pointRadius:3,pointBackgroundColor:'#2a5aaa',pointHoverRadius:6}]},
-options:{responsive:true,maintainAspectRatio:false,layout:{padding:{bottom:50,left:10,right:10,top:10}},scales:{y:{beginAtZero:true,min:0,max:Math.max(sortedGoals.length,1),ticks:{color:'#666',stepSize:1,font:{size:12}},grid:{color:'#1e1e1e'}},x:{ticks:{color:'#666',maxTicksLimit:15,font:{size:12},padding:15},grid:{display:false}}},plugins:{legend:{display:false},tooltip:{backgroundColor:'#1a1a1a',titleColor:'#fff',bodyColor:'#2a5aaa',borderColor:'#2a2a2a',borderWidth:1}}}
-});
-}else if(wavePeriod==='year'){
-const monthlyActivity=[],labels=[],bgColors=[];
-const shortMonths=['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
-const currentMonth=currentDate.getMonth();
-for(let m=0;m<12;m++){
-let count=0;
-const daysInM=new Date(year,m+1,0).getDate();
-for(let d=1;d<=daysInM;d++){sortedGoals.forEach(h=>{if(data.goalLogs[h.id+'-'+year+'-'+m+'-'+d])count++})}
-monthlyActivity.push(count);labels.push(shortMonths[m]);
-if(m===currentMonth)bgColors.push('#2a5aaa');
-else if(m<currentMonth)bgColors.push('#1a3a6e');
-else bgColors.push('#1e1e1e');
-}
-if(charts.wave)charts.wave.destroy();
-charts.wave=new Chart(document.getElementById('waveChart'),{
-type:'bar',
-data:{labels:labels,datasets:[{label:'Отметок за месяц',data:monthlyActivity,backgroundColor:bgColors,borderColor:'#2a5aaa',borderWidth:1,borderRadius:4,barPercentage:0.6,categoryPercentage:0.8}]},
-options:{responsive:true,maintainAspectRatio:false,layout:{padding:{bottom:50,left:10,right:10,top:10}},scales:{y:{beginAtZero:true,ticks:{color:'#666',stepSize:1,font:{size:12}},grid:{color:'#1e1e1e'}},x:{ticks:{color:'#888',font:{size:11},maxRotation:0,autoSkip:false,padding:15},grid:{display:false}}},plugins:{legend:{display:false},tooltip:{backgroundColor:'#1a1a1a',titleColor:'#fff',bodyColor:'#2a5aaa',borderColor:'#2a2a2a',borderWidth:1}}}
-});
-}
+    if(wavePeriod==='month'){
+        const daysInMonth=new Date(year,month+1,0).getDate();
+        const dailyActivity=[],labels=[];
+        for(let d=1;d<=daysInMonth;d++){
+            let count=0;
+            sortedGoals.forEach(g=>{
+                const dateStr=year+'-'+String(month+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+                const isActive=dateStr>=g.startDate&&(!g.endDate||dateStr<=g.endDate);
+                if(isActive&&data.goalLogs[g.id+'-'+year+'-'+month+'-'+d])count++;
+            });
+            dailyActivity.push(count);labels.push(d);
+        }
+        if(charts.wave)charts.wave.destroy();
+        charts.wave=new Chart(document.getElementById('waveChart'),{
+            type:'line',
+            data:{labels:labels,datasets:[{label:'Активность',data:dailyActivity,borderColor:'#2a5aaa',backgroundColor:'rgba(42,90,170,0.2)',borderWidth:3,fill:true,tension:0.4,pointRadius:3,pointBackgroundColor:'#2a5aaa',pointHoverRadius:6}]},
+            options:{responsive:true,maintainAspectRatio:false,layout:{padding:{bottom:50,left:10,right:10,top:10}},scales:{y:{beginAtZero:true,min:0,max:Math.max(sortedGoals.length,1),ticks:{color:'#666',stepSize:1,font:{size:12}},grid:{color:'#1e1e1e'}},x:{ticks:{color:'#666',maxTicksLimit:15,font:{size:12},padding:15},grid:{display:false}}},plugins:{legend:{display:false},tooltip:{backgroundColor:'#1a1a1a',titleColor:'#fff',bodyColor:'#2a5aaa',borderColor:'#2a2a2a',borderWidth:1}}}
+        });
+    }else if(wavePeriod==='year'){
+        const monthlyActivity=[],labels=[],bgColors=[];
+        const shortMonths=['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
+        const currentMonth=currentDate.getMonth();
+        for(let m=0;m<12;m++){
+            let count=0;
+            const daysInM=new Date(year,m+1,0).getDate();
+            for(let d=1;d<=daysInM;d++){
+                sortedGoals.forEach(g=>{
+                    const dateStr=year+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+                    const isActive=dateStr>=g.startDate&&(!g.endDate||dateStr<=g.endDate);
+                    if(isActive&&data.goalLogs[g.id+'-'+year+'-'+m+'-'+d])count++;
+                });
+            }
+            monthlyActivity.push(count);labels.push(shortMonths[m]);
+            if(m===currentMonth)bgColors.push('#2a5aaa');
+            else if(m<currentMonth)bgColors.push('#1a3a6e');
+            else bgColors.push('#1e1e1e');
+        }
+        if(charts.wave)charts.wave.destroy();
+        charts.wave=new Chart(document.getElementById('waveChart'),{
+            type:'bar',
+            data:{labels:labels,datasets:[{label:'Отметок за месяц',data:monthlyActivity,backgroundColor:bgColors,borderColor:'#2a5aaa',borderWidth:1,borderRadius:4,barPercentage:0.6,categoryPercentage:0.8}]},
+            options:{responsive:true,maintainAspectRatio:false,layout:{padding:{bottom:50,left:10,right:10,top:10}},scales:{y:{beginAtZero:true,ticks:{color:'#666',stepSize:1,font:{size:12}},grid:{color:'#1e1e1e'}},x:{ticks:{color:'#888',font:{size:11},maxRotation:0,autoSkip:false,padding:15},grid:{display:false}}},plugins:{legend:{display:false},tooltip:{backgroundColor:'#1a1a1a',titleColor:'#fff',bodyColor:'#2a5aaa',borderColor:'#2a2a2a',borderWidth:1}}}
+        });
+    }
 
-let total=0,done=0;
-const days=new Date(year,month+1,0).getDate();
-sortedGoals.forEach(g=>{
-if(g.status!=='active')return;
-let cnt=0;
-for(let d=1;d<=days;d++){if(data.goalLogs[g.id+'-'+year+'-'+month+'-'+d])cnt++}
-total+=g.target;done+=cnt;
-});
-if(charts.main)charts.main.destroy();
-charts.main=new Chart(document.getElementById('mainCircle'),{type:'doughnut',data:{labels:['Done','Left'],datasets:[{data:total>0?[done,total-done]:[0,100],backgroundColor:total>0?['#2a5aaa','#2a2a2a']:['#1e1e1e'],borderWidth:0,cutout:'70%'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
-document.getElementById('circlePercent').textContent=total>0?Math.round(done/total*100)+'%':'0%';
-document.getElementById('circleText').textContent=done+'/'+total;
+    let total=0,done=0;
+    const days=new Date(year,month+1,0).getDate();
+    sortedGoals.forEach(g=>{
+        if(g.status==='active') total+=g.target;
+        let cnt=0;
+        for(let d=1;d<=days;d++){
+            const dateStr=year+'-'+String(month+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+            const isActive=dateStr>=g.startDate&&(!g.endDate||dateStr<=g.endDate);
+            if(isActive&&data.goalLogs[g.id+'-'+year+'-'+month+'-'+d])cnt++;
+        }
+        done+=cnt;
+    });
+    if(charts.main)charts.main.destroy();
+    charts.main=new Chart(document.getElementById('mainCircle'),{type:'doughnut',data:{labels:['Done','Left'],datasets:[{data:total>0?[done,total-done]:[0,100],backgroundColor:total>0?['#2a5aaa','#2a2a2a']:['#1e1e1e'],borderWidth:0,cutout:'70%'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+    document.getElementById('circlePercent').textContent=total>0?Math.round(done/total*100)+'%':'0%';
+    document.getElementById('circleText').textContent=done+'/'+total;
 
-renderTimeChart();
+    renderTimeChart();
 }
 
 function renderTimeChart(){
-const today=new Date();
-const dow=today.getDay();
-const start=new Date(today);start.setDate(today.getDate()-(dow===0?6:dow-1));start.setHours(0,0,0,0);
-const end=new Date(start);end.setDate(start.getDate()+6);end.setHours(23,59,59,999);
-const startStr=start.toISOString().split('T')[0];
-const endStr=end.toISOString().split('T')[0];
-const times={};let totalMins=0;
-for(let[key,mins]of Object.entries(data.timeLogs)){
-const parts=key.split('-');
-if(parts.length<4)continue;
-const d=parts[1]+'-'+parts[2]+'-'+parts[3];
-if(d>=startStr&&d<=endStr){times[parts[0]]=(times[parts[0]]||0)+mins;totalMins+=mins}
-}
-const labels=[],vals=[];
-for(let[gid,mins]of Object.entries(times)){const g=data.goals.find(x=>x.id==gid);if(g){labels.push(g.name);vals.push(mins)}}
-if(charts.time)charts.time.destroy();
-charts.time=new Chart(document.getElementById('timeCircle'),{type:'doughnut',data:{labels:labels.length?labels:['None'],datasets:[{data:vals.length?vals:[100],backgroundColor:vals.length?COLORS.slice(0,labels.length):['#1e1e1e'],borderWidth:0,cutout:'65%'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
-const h=Math.floor(totalMins/60);const m=totalMins%60;
-document.getElementById('timeTotal').textContent=h+'ч '+m+'м';
-let leg='';
-labels.forEach((l,i)=>{const hh=Math.floor(vals[i]/60);const mm=vals[i]%60;leg+='<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><div style="width:8px;height:8px;background:'+COLORS[i%COLORS.length]+';border-radius:2px"></div><span>'+l+': '+hh+'ч '+mm+'м</span></div>'});
-document.getElementById('timeLegend').innerHTML=leg||'<div style="color:#666">Нет данных</div>';
-renderBestDay();
+    const today=new Date();
+    const dow=today.getDay();
+    const start=new Date(today);start.setDate(today.getDate()-(dow===0?6:dow-1));start.setHours(0,0,0,0);
+    const end=new Date(start);end.setDate(start.getDate()+6);end.setHours(23,59,59,999);
+    const startStr=start.toISOString().split('T')[0];
+    const endStr=end.toISOString().split('T')[0];
+    const times={};let totalMins=0;
+    for(let[key,mins]of Object.entries(data.timeLogs)){
+        const parts=key.split('-');
+        if(parts.length<4)continue;
+        const d=parts[1]+'-'+parts[2]+'-'+parts[3];
+        if(d>=startStr&&d<=endStr){times[parts[0]]=(times[parts[0]]||0)+mins;totalMins+=mins}
+    }
+    const labels=[],vals=[];
+    for(let[gid,mins]of Object.entries(times)){const g=data.goals.find(x=>x.id==gid);if(g){labels.push(g.name);vals.push(mins)}}
+    if(charts.time)charts.time.destroy();
+    charts.time=new Chart(document.getElementById('timeCircle'),{type:'doughnut',data:{labels:labels.length?labels:['None'],datasets:[{data:vals.length?vals:[100],backgroundColor:vals.length?COLORS.slice(0,labels.length):['#1e1e1e'],borderWidth:0,cutout:'65%'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+    const h=Math.floor(totalMins/60);const m=totalMins%60;
+    document.getElementById('timeTotal').textContent=h+'ч '+m+'м';
+    let leg='';
+    labels.forEach((l,i)=>{const hh=Math.floor(vals[i]/60);const mm=vals[i]%60;leg+='<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><div style="width:8px;height:8px;background:'+COLORS[i%COLORS.length]+';border-radius:2px"></div><span>'+l+': '+hh+'ч '+mm+'м</span></div>'});
+    document.getElementById('timeLegend').innerHTML=leg||'<div style="color:#666">Нет данных</div>';
+    renderBestDay();
 }
 
 function renderBestDay(){
-const year=currentDate.getFullYear();
-const month=String(currentDate.getMonth()+1).padStart(2,'0');
-const prefix='-'+year+'-'+month+'-';
-const dayMins={};let maxM=0,bestD=null;
-for(let[key,mins]of Object.entries(data.timeLogs)){
-if(key.includes(prefix)){const d=key.split(prefix)[1];dayMins[d]=(dayMins[d]||0)+mins;if(dayMins[d]>maxM){maxM=dayMins[d];bestD=d}}
-}
-if(bestD&&maxM>0){const h=Math.floor(maxM/60);const m=maxM%60;document.getElementById('bestDay').textContent=parseInt(bestD)+' '+MONTHS[currentDate.getMonth()]+' — '+h+'ч '+m+'м'}
-else{document.getElementById('bestDay').textContent='-'}
+    const year=currentDate.getFullYear();
+    const month=String(currentDate.getMonth()+1).padStart(2,'0');
+    const prefix='-'+year+'-'+month+'-';
+    const dayMins={};let maxM=0,bestD=null;
+    for(let[key,mins]of Object.entries(data.timeLogs)){
+        if(key.includes(prefix)){const d=key.split(prefix)[1];dayMins[d]=(dayMins[d]||0)+mins;if(dayMins[d]>maxM){maxM=dayMins[d];bestD=d}}
+    }
+    if(bestD&&maxM>0){const h=Math.floor(maxM/60);const m=maxM%60;document.getElementById('bestDay').textContent=parseInt(bestD)+' '+MONTHS[currentDate.getMonth()]+' — '+h+'ч '+m+'м'}
+    else{document.getElementById('bestDay').textContent='-'}
 }
 
 function updateAll(){renderGoals();renderTable();renderCharts()}
