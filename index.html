@@ -195,6 +195,17 @@ function getSortedGoals(){
     return [...data.goals].sort((a,b)=>(b.priority||0)-(a.priority||0));
 }
 
+// НОВАЯ ФУНКЦИЯ: возвращает только цели для отображения в левом списке
+// Показываем только если: статус active И (нет endDate ИЛИ endDate ещё не наступил)
+function getVisibleGoals(){
+    const today=new Date().toISOString().split('T')[0];
+    return getSortedGoals().filter(g=>{
+        if(g.status!=='active') return false;           // завершённые — скрываем
+        if(g.endDate && g.endDate < today) return false; // срок истёк — скрываем
+        return true;
+    });
+}
+
 function loadData(){
     const keys=['lifeTrackerV9','lifeTracker','trackerData'];
     let saved=null;
@@ -252,11 +263,12 @@ function cyclePriority(id){
     if(g){g.priority=((g.priority||0)+1)%4;saveData();updateAll()}
 }
 
+// ИЗМЕНЕНО: используем getVisibleGoals() вместо getSortedGoals()
 function renderGoals(){
     const today=new Date();
     let html='';
-    const sortedGoals=getSortedGoals();
-    sortedGoals.forEach(goal=>{
+    const visibleGoals=getVisibleGoals();
+    visibleGoals.forEach(goal=>{
         const key=goal.id+'-'+today.getFullYear()+'-'+today.getMonth()+'-'+today.getDate();
         const isDone=data.goalLogs[key];
         const priority=goal.priority||0;
@@ -274,7 +286,7 @@ function renderGoals(){
             '<div class="today-dot '+(isDone?'done':'')+'" onclick="toggleToday('+goal.id+')"></div>'+
         '</div>';
     });
-    if(data.goals.length===0)html='<div style="color:#666;font-size:12px;padding:15px;text-align:center">Нет целей</div>';
+    if(visibleGoals.length===0)html='<div style="color:#666;font-size:12px;padding:15px;text-align:center">Нет активных целей</div>';
     document.getElementById('goalsList').innerHTML=html;
 }
 
@@ -326,9 +338,10 @@ function saveGoal(){
     saveData();closeModal('goalModal');updateAll();
 }
 
+// ИЗМЕНЕНО: в селекторе времени тоже показываем только видимые цели
 function openTimeModal(goalId){
     const sel=document.getElementById('timeGoal');
-    sel.innerHTML=data.goals.filter(g=>g.status==='active').map(g=>'<option value="'+g.id+'" '+(g.id===goalId?'selected':'')+'>'+g.name+'</option>').join('');
+    sel.innerHTML=getVisibleGoals().map(g=>'<option value="'+g.id+'" '+(g.id===goalId?'selected':'')+'>'+g.name+'</option>').join('');
     document.getElementById('timeH').value='';document.getElementById('timeM').value='';document.getElementById('timeDate').value=new Date().toISOString().split('T')[0];
     openModal('timeModal');
 }
@@ -347,7 +360,6 @@ function saveTime(){
 
 function requestComplete(id){document.getElementById('completeId').value=id;openModal('completeModal')}
 
-// При завершении endDate = сегодня (если не задан или в будущем)
 function confirmComplete(){
     const id=parseInt(document.getElementById('completeId').value);
     const g=data.goals.find(x=>x.id===id);
@@ -395,7 +407,7 @@ function renderTable(){
     const lastDay=year+'-'+String(month+1).padStart(2,'0')+'-'+String(days).padStart(2,'0');
 
     sortedGoals.forEach(goal=>{
-        // ГЛАВНОЕ ИЗМЕНЕНИЕ: пропускаем строку, если месяц вне периода задачи
+        // В трекере показываем ВСЕ цели (включая завершённые), но только в их активном периоде
         if(goal.startDate>lastDay) return;
         if(goal.endDate&&goal.endDate<firstDay) return;
 
