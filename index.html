@@ -13,7 +13,8 @@ body{font-family:-apple-system,sans-serif;background:#0a0a0a;color:#e0e0e0;paddi
 .month-nav{display:flex;align-items:center;gap:15px}
 .month-nav h1{font-size:22px;text-align:center;color:#fff;min-width:200px}
 .nav-btn{background:#2a2a2a;color:#fff;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;font-size:16px}
-.nav-btn-sm{background:#2a2a2a;color:#fff;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:12px}
+.nav-btn:hover{background:#3a3a3a}
+.nav-btn-sm{background:#2a2a2a;color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:14px;line-height:1}
 .nav-btn-sm:hover{background:#3a3a3a}
 .main-grid{display:grid;grid-template-columns:300px 1fr 280px;gap:15px}
 .panel{background:#141414;border-radius:10px;border:1px solid #2a2a2a;padding:15px}
@@ -196,12 +197,14 @@ td.cell.inactive{background:#0d0d0d;cursor:default}
 const MONTHS=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const COLORS=['#2a5aaa','#e94560','#4ade80','#fbbf24','#a855f7','#06b6d4'];
 const EMOJI=/[\u{1F300}-\u{1F6FF}\u{1F900}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu;
-let currentDate=new Date();
-let data=null;
-let charts={};
-let wavePeriod='month';
-let timeViewPeriod='week'; 
-let timeWeekOffset = 0; // Смещение недели для ручного управления
+
+let currentDate = new Date();
+let timeViewDate = new Date();
+let timeWeekOffset = 0;
+let timeViewPeriod = 'week'; 
+let data = null;
+let charts = {};
+let wavePeriod = 'month';
 
 function getSortedGoals(){
     return [...data.goals].sort((a,b)=>(b.priority||0)-(a.priority||0));
@@ -243,18 +246,38 @@ function loadData(){
 
 function saveData(){localStorage.setItem('lifeTrackerV9',JSON.stringify(data))}
 
+function syncTimeViewToMonth() {
+    const now = new Date();
+    // Если просматриваемый месяц совпадает с текущим, берем сегодня
+    if (currentDate.getFullYear() === now.getFullYear() && currentDate.getMonth() === now.getMonth()) {
+        timeViewDate = new Date(now);
+    } else {
+        // Иначе берем 15-е число выбранного месяца, чтобы неделя гарантированно была внутри этого месяца
+        timeViewDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 15);
+    }
+    timeWeekOffset = 0; // Сбрасываем ручное смещение при смене месяца
+}
+
 function init(){
     if(!data) data=loadData();
     const savedMonth=localStorage.getItem('currentMonth');
-    if(savedMonth){const p=savedMonth.split('-');currentDate=new Date(parseInt(p[0]),parseInt(p[1])-1)}
-    timeWeekOffset = 0;
+    if(savedMonth){
+        const p=savedMonth.split('-');
+        // Безопасная инициализация даты (всегда 1-е число, чтобы избежать багов JS с 31-м днем)
+        currentDate = new Date(parseInt(p[0]), parseInt(p[1]) - 1, 1);
+    }
+    syncTimeViewToMonth();
     updateAll();
 }
 
 function changeMonth(delta){
-    currentDate.setMonth(currentDate.getMonth()+delta);
-    timeWeekOffset = 0; // Сбрасываем смещение недели при смене месяца
-    localStorage.setItem('currentMonth',currentDate.getFullYear()+'-'+(currentDate.getMonth()+1));
+    // ИСПРАВЛЕНИЕ: Безопасное переключение месяца. 
+    // Мы явно указываем 1-е число, чтобы избежать "перескакивания" (например, 31 января -> 3 марта вместо февраля)
+    currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + delta, 1);
+    
+    syncTimeViewToMonth(); // Синхронизируем блок времени с новым месяцем
+    
+    localStorage.setItem('currentMonth', currentDate.getFullYear() + '-' + (currentDate.getMonth() + 1));
     updateAll();
 }
 
@@ -280,22 +303,18 @@ function setTimeViewPeriod(period){
 }
 
 function shiftTimeWeek(delta) {
-    timeWeekOffset += delta;
-    renderTimeChart();
+    // Эта функция меняет неделю ТОЛЬКО в блоке времени, не трогая основной месяц
+    if (timeViewPeriod === 'week') {
+        timeWeekOffset += delta;
+        renderTimeChart(); 
+    }
 }
 
 function getTimeReferenceDate() {
-    const now = new Date();
-    let baseDate;
-    // Если просматриваемый месяц совпадает с текущим реальным месяцем, берем СЕГОДНЯ
-    if (currentDate.getFullYear() === now.getFullYear() && currentDate.getMonth() === now.getMonth()) {
-        baseDate = new Date(now);
-    } else {
-        // Иначе берем 15-е число выбранного месяца, чтобы неделя не "улетала" в соседний месяц
-        baseDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 15);
+    let baseDate = new Date(timeViewDate);
+    if (timeViewPeriod === 'week') {
+        baseDate.setDate(baseDate.getDate() + (timeWeekOffset * 7));
     }
-    // Применяем ручное смещение, если пользователь нажал стрелки
-    baseDate.setDate(baseDate.getDate() + (timeWeekOffset * 7));
     return baseDate;
 }
 
