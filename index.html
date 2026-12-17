@@ -101,12 +101,16 @@ td.cell.inactive{background:#0d0d0d;cursor:default}
 </div>
 </div>
 <div class="panel">
-<h3>Время (неделя)</h3>
+<h3 id="timePeriodTitle">Время: Неделя</h3>
+<div style="display:flex;gap:5px;margin-bottom:10px">
+    <button class="period-btn active" id="btnTimeWeek" onclick="setTimeViewPeriod('week')">Неделя</button>
+    <button class="period-btn" id="btnTimeMonth" onclick="setTimeViewPeriod('month')">Месяц</button>
+</div>
 <div class="circle-wrap" style="height:140px;width:140px">
 <canvas id="timeCircle"></canvas>
 <div class="circle-center">
 <div class="num" id="timeTotal" style="font-size:16px">0ч</div>
-<div class="txt">за неделю</div>
+<div class="txt">за период</div>
 </div>
 </div>
 <div id="timeLegend" style="margin-top:10px;font-size:11px"></div>
@@ -190,18 +194,17 @@ let currentDate=new Date();
 let data=null;
 let charts={};
 let wavePeriod='month';
+let timeViewPeriod='week'; // 'week' or 'month'
 
 function getSortedGoals(){
     return [...data.goals].sort((a,b)=>(b.priority||0)-(a.priority||0));
 }
 
-// НОВАЯ ФУНКЦИЯ: возвращает только цели для отображения в левом списке
-// Показываем только если: статус active И (нет endDate ИЛИ endDate ещё не наступил)
 function getVisibleGoals(){
     const today=new Date().toISOString().split('T')[0];
     return getSortedGoals().filter(g=>{
-        if(g.status!=='active') return false;           // завершённые — скрываем
-        if(g.endDate && g.endDate < today) return false; // срок истёк — скрываем
+        if(g.status!=='active') return false;
+        if(g.endDate && g.endDate < today) return false;
         return true;
     });
 }
@@ -252,10 +255,20 @@ function closeModal(id){document.getElementById(id).classList.remove('active')}
 function setWavePeriod(period){
     wavePeriod=period;
     document.querySelectorAll('.period-btn').forEach((btn,i)=>{
-        if((period==='month'&&i===0)||(period==='year'&&i===1)){btn.classList.add('active')}
-        else{btn.classList.remove('active')}
+        // Only apply to the wave chart buttons (first two period-btns in the document)
+        if(btn.parentElement.parentElement.querySelector('canvas').id === 'waveChart') {
+            if((period==='month'&&i===0)||(period==='year'&&i===1)){btn.classList.add('active')}
+            else{btn.classList.remove('active')}
+        }
     });
     renderCharts();
+}
+
+function setTimeViewPeriod(period){
+    timeViewPeriod=period;
+    document.getElementById('btnTimeWeek').classList.toggle('active', period==='week');
+    document.getElementById('btnTimeMonth').classList.toggle('active', period==='month');
+    renderTimeChart();
 }
 
 function cyclePriority(id){
@@ -263,7 +276,6 @@ function cyclePriority(id){
     if(g){g.priority=((g.priority||0)+1)%4;saveData();updateAll()}
 }
 
-// ИЗМЕНЕНО: используем getVisibleGoals() вместо getSortedGoals()
 function renderGoals(){
     const today=new Date();
     let html='';
@@ -338,7 +350,6 @@ function saveGoal(){
     saveData();closeModal('goalModal');updateAll();
 }
 
-// ИЗМЕНЕНО: в селекторе времени тоже показываем только видимые цели
 function openTimeModal(goalId){
     const sel=document.getElementById('timeGoal');
     sel.innerHTML=getVisibleGoals().map(g=>'<option value="'+g.id+'" '+(g.id===goalId?'selected':'')+'>'+g.name+'</option>').join('');
@@ -407,7 +418,6 @@ function renderTable(){
     const lastDay=year+'-'+String(month+1).padStart(2,'0')+'-'+String(days).padStart(2,'0');
 
     sortedGoals.forEach(goal=>{
-        // В трекере показываем ВСЕ цели (включая завершённые), но только в их активном периоде
         if(goal.startDate>lastDay) return;
         if(goal.endDate&&goal.endDate<firstDay) return;
 
@@ -511,41 +521,124 @@ function renderCharts(){
 }
 
 function renderTimeChart(){
-    const today=new Date();
-    const dow=today.getDay();
-    const start=new Date(today);start.setDate(today.getDate()-(dow===0?6:dow-1));start.setHours(0,0,0,0);
-    const end=new Date(start);end.setDate(start.getDate()+6);end.setHours(23,59,59,999);
-    const startStr=start.toISOString().split('T')[0];
-    const endStr=end.toISOString().split('T')[0];
-    const times={};let totalMins=0;
-    for(let[key,mins]of Object.entries(data.timeLogs)){
-        const parts=key.split('-');
-        if(parts.length<4)continue;
-        const d=parts[1]+'-'+parts[2]+'-'+parts[3];
-        if(d>=startStr&&d<=endStr){times[parts[0]]=(times[parts[0]]||0)+mins;totalMins+=mins}
+    const year = currentDate.getFullYear();
+    const month = currentDate.getMonth();
+    
+    let startStr, endStr, periodTitle;
+    
+    if (timeViewPeriod === 'week') {
+        const d = new Date(currentDate);
+        const day = d.getDay();
+        const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Понедельник
+        const start = new Date(d.setDate(diff));
+        start.setHours(0,0,0,0);
+        const end = new Date(start);
+        end.setDate(start.getDate() + 6);
+        end.setHours(23,59,59,999);
+        
+        startStr = start.toISOString().split('T')[0];
+        endStr = end.toISOString().split('T')[0];
+        
+        const monthsShort = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
+        periodTitle = `Неделя: ${start.getDate()} ${monthsShort[start.getMonth()]} - ${end.getDate()} ${monthsShort[end.getMonth()]}`;
+    } else {
+        const start = new Date(year, month, 1);
+        const end = new Date(year, month + 1, 0);
+        start.setHours(0,0,0,0);
+        end.setHours(23,59,59,999);
+        
+        startStr = start.toISOString().split('T')[0];
+        endStr = end.toISOString().split('T')[0];
+        
+        periodTitle = `${MONTHS[month]} ${year}`;
     }
-    const labels=[],vals=[];
-    for(let[gid,mins]of Object.entries(times)){const g=data.goals.find(x=>x.id==gid);if(g){labels.push(g.name);vals.push(mins)}}
-    if(charts.time)charts.time.destroy();
-    charts.time=new Chart(document.getElementById('timeCircle'),{type:'doughnut',data:{labels:labels.length?labels:['None'],datasets:[{data:vals.length?vals:[100],backgroundColor:vals.length?COLORS.slice(0,labels.length):['#1e1e1e'],borderWidth:0,cutout:'65%'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
-    const h=Math.floor(totalMins/60);const m=totalMins%60;
-    document.getElementById('timeTotal').textContent=h+'ч '+m+'м';
-    let leg='';
-    labels.forEach((l,i)=>{const hh=Math.floor(vals[i]/60);const mm=vals[i]%60;leg+='<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><div style="width:8px;height:8px;background:'+COLORS[i%COLORS.length]+';border-radius:2px"></div><span>'+l+': '+hh+'ч '+mm+'м</span></div>'});
-    document.getElementById('timeLegend').innerHTML=leg||'<div style="color:#666">Нет данных</div>';
-    renderBestDay();
+    
+    document.getElementById('timePeriodTitle').textContent = periodTitle;
+
+    const times = {};
+    let totalMins = 0;
+    
+    for (let [key, mins] of Object.entries(data.timeLogs)) {
+        const parts = key.split('-');
+        if (parts.length >= 4) {
+            const dStr = parts[1] + '-' + parts[2] + '-' + parts[3];
+            if (dStr >= startStr && dStr <= endStr) {
+                times[parts[0]] = (times[parts[0]] || 0) + mins;
+                totalMins += mins;
+            }
+        }
+    }
+    
+    const labels = [], vals = [];
+    for (let [gid, mins] of Object.entries(times)) {
+        const g = data.goals.find(x => x.id == gid);
+        if (g) {
+            labels.push(g.name);
+            vals.push(mins);
+        }
+    }
+    
+    if (charts.time) charts.time.destroy();
+    charts.time = new Chart(document.getElementById('timeCircle'), {
+        type: 'doughnut',
+        data: {
+            labels: labels.length ? labels : ['Нет данных'],
+            datasets: [{
+                data: vals.length ? vals : [100],
+                backgroundColor: vals.length ? COLORS.slice(0, labels.length) : ['#1e1e1e'],
+                borderWidth: 0,
+                cutout: '65%'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } }
+        }
+    });
+    
+    const h = Math.floor(totalMins / 60);
+    const m = totalMins % 60;
+    document.getElementById('timeTotal').textContent = h + 'ч ' + m + 'м';
+    
+    let leg = '';
+    labels.forEach((l, i) => {
+        const hh = Math.floor(vals[i] / 60);
+        const mm = vals[i] % 60;
+        leg += '<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><div style="width:8px;height:8px;background:' + COLORS[i % COLORS.length] + ';border-radius:2px"></div><span>' + l + ': ' + hh + 'ч ' + mm + 'м</span></div>';
+    });
+    document.getElementById('timeLegend').innerHTML = leg || '<div style="color:#666">Нет данных</div>';
+    
+    renderBestDay(startStr, endStr);
 }
 
-function renderBestDay(){
-    const year=currentDate.getFullYear();
-    const month=String(currentDate.getMonth()+1).padStart(2,'0');
-    const prefix='-'+year+'-'+month+'-';
-    const dayMins={};let maxM=0,bestD=null;
-    for(let[key,mins]of Object.entries(data.timeLogs)){
-        if(key.includes(prefix)){const d=key.split(prefix)[1];dayMins[d]=(dayMins[d]||0)+mins;if(dayMins[d]>maxM){maxM=dayMins[d];bestD=d}}
+function renderBestDay(startStr, endStr) {
+    const dayMins = {};
+    let maxM = 0, bestD = null;
+    
+    for (let [key, mins] of Object.entries(data.timeLogs)) {
+        const parts = key.split('-');
+        if (parts.length >= 4) {
+            const dStr = parts[1] + '-' + parts[2] + '-' + parts[3];
+            if (dStr >= startStr && dStr <= endStr) {
+                dayMins[dStr] = (dayMins[dStr] || 0) + mins;
+                if (dayMins[dStr] > maxM) {
+                    maxM = dayMins[dStr];
+                    bestD = dStr;
+                }
+            }
+        }
     }
-    if(bestD&&maxM>0){const h=Math.floor(maxM/60);const m=maxM%60;document.getElementById('bestDay').textContent=parseInt(bestD)+' '+MONTHS[currentDate.getMonth()]+' — '+h+'ч '+m+'м'}
-    else{document.getElementById('bestDay').textContent='-'}
+    
+    if (bestD && maxM > 0) {
+        const h = Math.floor(maxM / 60);
+        const m = maxM % 60;
+        const dateObj = new Date(bestD + 'T00:00:00'); // T00:00:00 предотвращает сдвиг часовых поясов
+        const dayName = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][dateObj.getDay()];
+        document.getElementById('bestDay').textContent = `${dayName}, ${dateObj.getDate()} ${MONTHS[dateObj.getMonth()]} — ${h}ч ${m}м`;
+    } else {
+        document.getElementById('bestDay').textContent = '-';
+    }
 }
 
 function updateAll(){renderGoals();renderTable();renderCharts()}
