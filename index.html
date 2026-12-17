@@ -13,6 +13,8 @@ body{font-family:-apple-system,sans-serif;background:#0a0a0a;color:#e0e0e0;paddi
 .month-nav{display:flex;align-items:center;gap:15px}
 .month-nav h1{font-size:22px;text-align:center;color:#fff;min-width:200px}
 .nav-btn{background:#2a2a2a;color:#fff;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;font-size:16px}
+.nav-btn-sm{background:#2a2a2a;color:#fff;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:12px}
+.nav-btn-sm:hover{background:#3a3a3a}
 .main-grid{display:grid;grid-template-columns:300px 1fr 280px;gap:15px}
 .panel{background:#141414;border-radius:10px;border:1px solid #2a2a2a;padding:15px}
 .panel h3{font-size:11px;color:#666;text-transform:uppercase;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #2a2a2a}
@@ -101,7 +103,11 @@ td.cell.inactive{background:#0d0d0d;cursor:default}
 </div>
 </div>
 <div class="panel">
-<h3 id="timePeriodTitle">Время: Неделя</h3>
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+    <button class="nav-btn-sm" onclick="shiftTimeWeek(-1)">◀</button>
+    <span id="timePeriodTitle" style="font-size:12px;color:#fff;font-weight:bold;text-align:center;flex:1">Неделя</span>
+    <button class="nav-btn-sm" onclick="shiftTimeWeek(1)">▶</button>
+</div>
 <div style="display:flex;gap:5px;margin-bottom:10px">
     <button class="period-btn active" id="btnTimeWeek" onclick="setTimeViewPeriod('week')">Неделя</button>
     <button class="period-btn" id="btnTimeMonth" onclick="setTimeViewPeriod('month')">Месяц</button>
@@ -194,7 +200,8 @@ let currentDate=new Date();
 let data=null;
 let charts={};
 let wavePeriod='month';
-let timeViewPeriod='week'; // 'week' or 'month'
+let timeViewPeriod='week'; 
+let timeWeekOffset = 0; // Смещение недели для ручного управления
 
 function getSortedGoals(){
     return [...data.goals].sort((a,b)=>(b.priority||0)-(a.priority||0));
@@ -240,11 +247,13 @@ function init(){
     if(!data) data=loadData();
     const savedMonth=localStorage.getItem('currentMonth');
     if(savedMonth){const p=savedMonth.split('-');currentDate=new Date(parseInt(p[0]),parseInt(p[1])-1)}
+    timeWeekOffset = 0;
     updateAll();
 }
 
 function changeMonth(delta){
     currentDate.setMonth(currentDate.getMonth()+delta);
+    timeWeekOffset = 0; // Сбрасываем смещение недели при смене месяца
     localStorage.setItem('currentMonth',currentDate.getFullYear()+'-'+(currentDate.getMonth()+1));
     updateAll();
 }
@@ -255,7 +264,6 @@ function closeModal(id){document.getElementById(id).classList.remove('active')}
 function setWavePeriod(period){
     wavePeriod=period;
     document.querySelectorAll('.period-btn').forEach((btn,i)=>{
-        // Only apply to the wave chart buttons (first two period-btns in the document)
         if(btn.parentElement.parentElement.querySelector('canvas').id === 'waveChart') {
             if((period==='month'&&i===0)||(period==='year'&&i===1)){btn.classList.add('active')}
             else{btn.classList.remove('active')}
@@ -269,6 +277,26 @@ function setTimeViewPeriod(period){
     document.getElementById('btnTimeWeek').classList.toggle('active', period==='week');
     document.getElementById('btnTimeMonth').classList.toggle('active', period==='month');
     renderTimeChart();
+}
+
+function shiftTimeWeek(delta) {
+    timeWeekOffset += delta;
+    renderTimeChart();
+}
+
+function getTimeReferenceDate() {
+    const now = new Date();
+    let baseDate;
+    // Если просматриваемый месяц совпадает с текущим реальным месяцем, берем СЕГОДНЯ
+    if (currentDate.getFullYear() === now.getFullYear() && currentDate.getMonth() === now.getMonth()) {
+        baseDate = new Date(now);
+    } else {
+        // Иначе берем 15-е число выбранного месяца, чтобы неделя не "улетала" в соседний месяц
+        baseDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 15);
+    }
+    // Применяем ручное смещение, если пользователь нажал стрелки
+    baseDate.setDate(baseDate.getDate() + (timeWeekOffset * 7));
+    return baseDate;
 }
 
 function cyclePriority(id){
@@ -521,13 +549,14 @@ function renderCharts(){
 }
 
 function renderTimeChart(){
-    const year = currentDate.getFullYear();
-    const month = currentDate.getMonth();
-    
+    const refDate = getTimeReferenceDate();
+    const year = refDate.getFullYear();
+    const month = refDate.getMonth();
+
     let startStr, endStr, periodTitle;
-    
+
     if (timeViewPeriod === 'week') {
-        const d = new Date(currentDate);
+        const d = new Date(refDate);
         const day = d.getDay();
         const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Понедельник
         const start = new Date(d.setDate(diff));
@@ -535,24 +564,24 @@ function renderTimeChart(){
         const end = new Date(start);
         end.setDate(start.getDate() + 6);
         end.setHours(23,59,59,999);
-        
+
         startStr = start.toISOString().split('T')[0];
         endStr = end.toISOString().split('T')[0];
-        
+
         const monthsShort = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
-        periodTitle = `Неделя: ${start.getDate()} ${monthsShort[start.getMonth()]} - ${end.getDate()} ${monthsShort[end.getMonth()]}`;
+        periodTitle = `${start.getDate()} ${monthsShort[start.getMonth()]} - ${end.getDate()} ${monthsShort[end.getMonth()]}`;
     } else {
         const start = new Date(year, month, 1);
         const end = new Date(year, month + 1, 0);
         start.setHours(0,0,0,0);
         end.setHours(23,59,59,999);
-        
+
         startStr = start.toISOString().split('T')[0];
         endStr = end.toISOString().split('T')[0];
-        
+
         periodTitle = `${MONTHS[month]} ${year}`;
     }
-    
+
     document.getElementById('timePeriodTitle').textContent = periodTitle;
 
     const times = {};
@@ -633,7 +662,7 @@ function renderBestDay(startStr, endStr) {
     if (bestD && maxM > 0) {
         const h = Math.floor(maxM / 60);
         const m = maxM % 60;
-        const dateObj = new Date(bestD + 'T00:00:00'); // T00:00:00 предотвращает сдвиг часовых поясов
+        const dateObj = new Date(bestD + 'T00:00:00');
         const dayName = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][dateObj.getDay()];
         document.getElementById('bestDay').textContent = `${dayName}, ${dateObj.getDate()} ${MONTHS[dateObj.getMonth()]} — ${h}ч ${m}м`;
     } else {
